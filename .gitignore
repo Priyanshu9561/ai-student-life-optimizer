@@ -1,0 +1,39 @@
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Python cache / build files
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Local database (auto-created by app.py on first run)
+*.db
+*.sqlite3
+instance/
+
+# Secrets / environment variables
+.env
+*.env
+
+# Editor / IDE settings
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Zip packages
+*.zip
+
+dev.db
+instance/
+.env
+student.db

@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Student Life Optimizer</title>
+<style>
+:root{--bg:#f5f6fb;--card:#fff;--fg:#1e1b3a;--p:#4f46e5}
+@media(prefers-color-scheme:dark){:root{--bg:#11101d;--card:#1c1a2e;--fg:#eee;color-scheme:dark}}
+body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{background:linear-gradient(90deg,var(--p),#7c3aed);color:#fff;padding:16px 20px;display:flex;justify-content:space-between}
+main{max-width:900px;margin:auto;padding:16px;display:grid;gap:16px}
+section{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 2px 10px #0001}
+form,.row,.stats{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input,select,button{font:inherit;padding:8px;border-radius:8px;border:1px solid #8886}
+button{background:var(--p);color:#fff;border:0;cursor:pointer}
+.row{justify-content:space-between;border-top:1px solid #8883;padding:8px 0}
+.stats div{flex:1;min-width:100px}.stats b{display:block;font-size:24px;color:var(--p)}
+[hidden]{display:none!important}
+</style>
+<header><b>Student Life Optimizer</b><button id="out" hidden>Log out</button></header>
+<main>
+<p id="msg" role="alert"></p>
+<section id="login"><h2>Log in or register</h2><form id="auth">
+<input name="name" placeholder="Name (to register)"><input name="email" type="email" placeholder="Email" required>
+<input name="password" type="password" placeholder="Password (8+)" required>
+<button value="login">Log in</button><button value="register">Register</button></form></section>
+<div id="app" hidden style="display:grid;gap:16px">
+<section><h2 id="hi"></h2><div class="stats" id="stats"></div><h3>Study minutes, last 7 days</h3><div id="week"></div></section>
+<section><h2>Tasks</h2><form id="task">
+<input name="title" placeholder="Task title" required><input name="subject" placeholder="Subject">
+<label>Deadline <input name="deadline" type="date" required></label>
+<input name="minutes" type="number" min="10" max="3000" placeholder="Minutes needed" required>
+<select name="difficulty"><option value="1">Easy</option><option value="2" selected>Medium difficulty</option><option value="3">Hard</option></select>
+<select name="importance"><option value="1">Low importance</option><option value="2" selected>Normal importance</option><option value="3">Very important</option></select>
+<input name="marks" type="number" min="0" max="100" placeholder="Subject marks">
+<input name="attendance" type="number" min="0" max="100" placeholder="Attendance %">
+<input name="syllabus" type="number" min="0" max="100" placeholder="Syllabus done %">
+<button>Save task</button></form><div id="list"></div></section>
+<section><h2>7-day study plan</h2><form id="gen">
+<label>Hours per day <input name="hours" type="number" min="0.5" max="10" step="0.5" value="3"></label>
+<label>Start <input name="start" type="time" value="17:00"></label><button>Generate</button></form><div id="plan"></div></section>
+</div></main>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s);let edit=null,tasks=[];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const hm=m=>[m/60|0,m%60].map(x=>String(x).padStart(2,"0")).join(":");
+const day=()=>new Date().toLocaleDateString("en-CA");
+async function api(path,method="GET",body){
+  const r=await fetch(`${API_URL}/api/${path}?today=${day()}`,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+localStorage.token},body:body&&JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));
+  if(r.status==401&&!path.startsWith("auth"))logout();
+  if(!r.ok)throw Error(d.error||"Server error");return d}
+const run=f=>async(...a)=>{$("#msg").textContent="";try{await f(...a)}catch(e){$("#msg").textContent=e.message}};
+function logout(){localStorage.clear();$("#app").hidden=$("#out").hidden=true;$("#login").hidden=false}
+const load=run(async()=>{
+  $("#login").hidden=true;$("#app").hidden=$("#out").hidden=false;$("#hi").textContent="Welcome, "+localStorage.name;
+  const [d,t,p]=await Promise.all(["dashboard","tasks","planner"].map(x=>api(x)));tasks=t;
+  $("#stats").innerHTML=[["Total",d.total],["Done",d.completed],["Pending",d.pending],["Tasks complete",d.productivity+"%"]].map(x=>`<div><b>${x[1]}</b>${x[0]}</div>`).join("");
+  $("#week").innerHTML=d.week.map(w=>`<div>${w.date.slice(5)} <meter max="600" value="${w.minutes}"></meter> ${w.minutes}</div>`).join("");
+  $("#list").innerHTML=t.map(x=>`<div class="row"><span>${x.done?"✅ ":""}<b>${esc(x.title)}</b> ${esc(x.subject)} · due ${x.deadline} · ${x.priority} (${x.source})</span>
+  <span><button data-a="PATCH" data-id="${x.id}">${x.done?"Undo":"Done"}</button> <button data-a="EDIT" data-id="${x.id}">Edit</button> <button data-a="DELETE" data-id="${x.id}">Delete</button></span></div>`).join("")||"<p>No tasks yet.</p>";
+  $("#plan").innerHTML=p.map(b=>`<div class="row"><span>${b.date} ${hm(b.start)}–${hm(b.end)} · ${esc(b.title)}</span><button data-b="${b.id}">${b.done?"Studied ✅":"Mark studied"}</button></div>`).join("")||"<p>No plan yet.</p>"});
+$("#auth").onsubmit=run(async e=>{e.preventDefault();const d=await api("auth/"+e.submitter.value,"POST",Object.fromEntries(new FormData(e.target)));localStorage.token=d.token;localStorage.name=d.name;e.target.reset();await load()});
+$("#task").onsubmit=run(async e=>{e.preventDefault();await api(edit?"tasks/"+edit:"tasks",edit?"PUT":"POST",Object.fromEntries(new FormData(e.target)));edit=null;e.target.reset();await load()});
+$("#gen").onsubmit=run(async e=>{e.preventDefault();const d=await api("planner/generate","POST",Object.fromEntries(new FormData(e.target)));await load();if(d.unscheduled.length)$("#msg").textContent="Did not fit before deadline: "+d.unscheduled.join(", ")});
+$("#app").onclick=run(async e=>{const {a,id,b}=e.target.dataset;
+  if(b)await api("planner/"+b,"PATCH");
+  else if(a=="EDIT"){edit=id;const t=tasks.find(x=>x.id==id);for(const el of $("#task").elements)if(el.name)el.value=t[el.name]??"";$("#task").scrollIntoView();return}
+  else if(a)await api("tasks/"+id,a);else return;
+  await load()});
+$("#out").onclick=logout;
+if(localStorage.token)load();
+</script></html>

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: student-optimizer-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && mkdir -p data model && python train_model.py
+    startCommand: gunicorn api:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FLASK_ENV
+        value: production
